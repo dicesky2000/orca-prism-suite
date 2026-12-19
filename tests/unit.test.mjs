@@ -11642,6 +11642,13 @@ test('orca-prism.css prevents gradient headings from leaking transparent -webkit
   }
 });
 
+test('orca-prism.css keeps Radix tooltip labels legible on the dark Prism tooltip surface', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'src', 'orca-prism.css'), 'utf8');
+  const rule = css.match(/html\[data-orca-prism="on"\] \[data-slot="tooltip-content"\]\s*\{[^}]*\}/);
+  assert.ok(rule, 'missing tooltip-content legibility rule');
+  assert.match(rule[0], /color:\s*var\(--op-text-strong, var\(--op-text, #eef1f7\)\) !important;/);
+});
+
 test('Item 199/203: runtime computes razor-tight --orca-composer-top-clearance (<=22px) + dynamic scrollable --orca-transcript-bottom-pad + responsive --orca-mascot-scale across all themes, subthemes & viewports, and cleans up with zero residue', () => {
   const doc = createFakeDom();
   doc.head = doc.createElement('head');
