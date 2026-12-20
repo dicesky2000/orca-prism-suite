@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-if (Test-Path (Join-Path $ScriptDir "OrcaPrism.exe") -and (Test-Path (Join-Path $ScriptDir "runtime\bin\orca-prism.mjs"))) {
+if ((Test-Path (Join-Path $ScriptDir "OrcaPrism.exe")) -and (Test-Path (Join-Path $ScriptDir "runtime\bin\orca-prism.mjs"))) {
   $SourceAppDir = $ScriptDir
   $SourceRuntimeDir = Join-Path $ScriptDir "runtime"
 } else {

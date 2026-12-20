@@ -12443,3 +12443,66 @@ test('cyberpunk-2077 4 flagship sub-themes (night-city default, edgerunners-1, e
     for (const id of trackedTimers) globalThis.clearTimeout(id);
   }
 });
+
+test('Dynamic wallpaper picker (src/orca-settings-themes.js) renders the 4 worlds, switches active state, and bundle carries wallpaper assets', () => {
+  const settingsThemes = loadUmdModule('src/orca-settings-themes.js');
+  const doc = createFakeDom();
+  const appearanceSec = doc.createElement('section');
+  appearanceSec.id = 'appearance';
+  appearanceSec.setAttribute('data-settings-section', 'appearance');
+  const headerEl = doc.createElement('header');
+  const bodyEl = doc.createElement('div');
+  appearanceSec.appendChild(headerEl);
+  appearanceSec.appendChild(bodyEl);
+  doc.body.appendChild(appearanceSec);
+
+  let wallpaper = 'daylight-blinds';
+  const bridgeMessages = [];
+  const win = {
+    navigator: { language: 'zh-CN' },
+    __orcaPrismBridge: (payload) => bridgeMessages.push(JSON.parse(payload)),
+  };
+  const ctl = settingsThemes.createSettingsThemesController({
+    doc,
+    win,
+    getThemeCatalog: () => ({ activeThemeId: 'obsidian', catalog: [] }),
+    getWallpaper: () => wallpaper,
+    onChangeWallpaper: (id) => {
+      wallpaper = id;
+      win.__orcaPrismBridge(JSON.stringify({ type: 'set-wallpaper', wallpaper: id }));
+    },
+  });
+
+  const card = doc.getElementById('orca-prism-settings-themes');
+  const box = card.querySelector('.orca-st-wallpaper');
+  assert.ok(box, '.orca-st-wallpaper box must render in Appearance');
+  assert.equal(box.querySelector('.orca-st-wallpaper-title').textContent, '动态壁纸');
+  const cards = box.querySelectorAll('button.orca-wp-card');
+  assert.deepEqual(
+    cards.map((b) => b.getAttribute('data-wallpaper-id')),
+    ['daylight-blinds', 'obsidian-caustics', 'liquid-mica', 'off']
+  );
+  assert.equal(box.querySelector('button.orca-wp-card[data-wallpaper-id="daylight-blinds"]').getAttribute('data-active'), '1');
+  const preview = box.querySelector('button.orca-wp-card[data-wallpaper-id="daylight-blinds"] .orca-wp-preview');
+  assert.ok(String(preview.style.background || preview.style.backgroundImage || '').includes('linear-gradient'));
+
+  ctl.refreshWallpaper('liquid-mica');
+  assert.equal(box.querySelector('button.orca-wp-card[data-wallpaper-id="liquid-mica"]').getAttribute('data-active'), '1');
+  assert.equal(box.querySelector('button.orca-wp-card[data-wallpaper-id="liquid-mica"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(box.querySelector('button.orca-wp-card[data-wallpaper-id="daylight-blinds"]').getAttribute('data-active'), '0');
+
+  const micaBtn = box.querySelector('button.orca-wp-card[data-wallpaper-id="liquid-mica"]');
+  if (typeof micaBtn.click === 'function') {
+    micaBtn.click();
+  }
+  assert.equal(bridgeMessages.some((m) => m.type === 'set-wallpaper' && m.wallpaper === 'liquid-mica'), true);
+
+  ctl.dispose();
+  assert.equal(doc.getElementById('orca-prism-settings-themes'), null);
+
+  const bundle = buildInjectBundle({}, { rootDir: REPO_ROOT });
+  assert.ok(bundle.script.includes('__ORCA_PRISM_WALLPAPER_ASSETS__'));
+  assert.ok(bundle.script.includes('data:image/avif;base64,'));
+  assert.ok(bundle.script.includes('setWallpaper'));
+  assert.ok(buildRemoveScript().includes('orca-prism-wallpaper'));
+});

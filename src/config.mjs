@@ -35,10 +35,12 @@ export const DEFAULT_CONFIG = Object.freeze({
   updateFeedUrl: '',
   includePrereleases: false,
   orcaExePath: '',
-  autoBridgeColdLaunch: true,
+  autoBridgeColdLaunch: false,
   coldLaunchWindowSeconds: 15,
   autoSyncOrcaIcon: true,
   hiddenQuotaProviders: Object.freeze([]),
+  wallpaper: 'daylight-blinds',
+  globalFont: 'default',
 });
 
 function resolvePathLib(platform) {
@@ -279,6 +281,25 @@ export function normalizeHiddenQuotaProviders(raw) {
   return out;
 }
 
+const WALLPAPER_ALIASES = Object.freeze({
+  'obsidian-facets': 'obsidian-caustics',
+  'monolith-meridian': 'liquid-mica',
+});
+const WALLPAPERS = new Set(['off', 'obsidian-caustics', 'daylight-blinds', 'liquid-mica']);
+
+export function normalizeWallpaper(raw) {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  const canon = WALLPAPER_ALIASES[s] || s;
+  return WALLPAPERS.has(canon) ? canon : 'daylight-blinds';
+}
+
+const GLOBAL_FONTS = new Set(['default', 'source-han-sans', 'source-han-serif']);
+
+export function normalizeGlobalFont(raw) {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return GLOBAL_FONTS.has(s) ? s : 'default';
+}
+
 export function normalizeThemeSubthemes(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out = {};
@@ -312,10 +333,12 @@ export function mergeConfig(userConfig = {}) {
     updateFeedUrl: typeof src.updateFeedUrl === 'string' ? src.updateFeedUrl.trim() : '',
     includePrereleases: src.includePrereleases === true,
     orcaExePath: typeof src.orcaExePath === 'string' ? src.orcaExePath.trim() : '',
-    autoBridgeColdLaunch: src.autoBridgeColdLaunch !== false,
+    autoBridgeColdLaunch: src.autoBridgeColdLaunch === true,
     coldLaunchWindowSeconds: normalizeColdLaunchWindowSeconds(src.coldLaunchWindowSeconds),
     autoSyncOrcaIcon: src.autoSyncOrcaIcon !== false,
     hiddenQuotaProviders: normalizeHiddenQuotaProviders(src.hiddenQuotaProviders),
+    wallpaper: normalizeWallpaper(src.wallpaper),
+    globalFont: normalizeGlobalFont(src.globalFont),
   };
   return merged;
 }
@@ -387,6 +410,12 @@ export function saveConfigPatch(patch = {}, configPath = getConfigPath(), opts =
   }
   if (Object.prototype.hasOwnProperty.call(nextRaw, 'hiddenQuotaProviders')) {
     nextRaw.hiddenQuotaProviders = normalizeHiddenQuotaProviders(nextRaw.hiddenQuotaProviders);
+  }
+  if (Object.prototype.hasOwnProperty.call(nextRaw, 'wallpaper')) {
+    nextRaw.wallpaper = normalizeWallpaper(nextRaw.wallpaper);
+  }
+  if (Object.prototype.hasOwnProperty.call(nextRaw, 'globalFont')) {
+    nextRaw.globalFont = normalizeGlobalFont(nextRaw.globalFont);
   }
   const merged = mergeConfig(nextRaw);
   const tmpPath = path.join(dir, `.config.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`);

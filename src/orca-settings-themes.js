@@ -19,6 +19,47 @@
   var SETTINGS_THEMES_ID = 'orca-prism-settings-themes';
   var DEFAULT_SWATCHES = ['#4285F4', '#9B72CB', '#EA4335', '#FBBC04'];
   var BASE_QUOTA_PROVIDERS = ['gemini', 'claude', 'codex', 'cursor'];
+  var DEFAULT_WALLPAPER = 'daylight-blinds';
+  var DEFAULT_GLOBAL_FONT = 'default';
+  var FONT_OPTIONS = [
+    { id: 'default', labelKey: 'fontDefault', descKey: 'fontDefaultDesc' },
+    { id: 'source-han-sans', labelKey: 'fontSourceHanSans', descKey: 'fontSourceHanSansDesc' },
+    { id: 'source-han-serif', labelKey: 'fontSourceHanSerif', descKey: 'fontSourceHanSerifDesc' },
+  ];
+  function normalizeGlobalFontChoice(raw) {
+    var s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    return FONT_OPTIONS.some(function (o) { return o.id === s; }) ? s : DEFAULT_GLOBAL_FONT;
+  }
+  var WALLPAPER_ORDER = ['daylight-blinds', 'obsidian-caustics', 'liquid-mica', 'off'];
+  var WALLPAPER_META = {
+    'daylight-blinds': {
+      gradient: 'linear-gradient(135deg, #e5ecf6, #c7d6ec 52%, #f4e6d2)',
+      labelKey: 'wallpaperBlinds',
+      descKey: 'wallpaperBlindsDesc',
+    },
+    'obsidian-caustics': {
+      gradient: 'linear-gradient(135deg, #0f1628, #23498f 55%, #5b8ff9)',
+      labelKey: 'wallpaperCaustics',
+      descKey: 'wallpaperCausticsDesc',
+    },
+    'liquid-mica': {
+      gradient: 'linear-gradient(135deg, #171c2b, #3c4d73 50%, #8fa8d8)',
+      labelKey: 'wallpaperMica',
+      descKey: 'wallpaperMicaDesc',
+    },
+    off: {
+      gradient: 'linear-gradient(135deg, #14151b, #252836)',
+      labelKey: 'wallpaperOff',
+      descKey: 'wallpaperOffDesc',
+    },
+  };
+
+  function normalizeWallpaperChoice(raw) {
+    var s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    if (s === 'obsidian-facets') s = 'obsidian-caustics';
+    else if (s === 'monolith-meridian') s = 'liquid-mica';
+    return WALLPAPER_META[s] ? s : DEFAULT_WALLPAPER;
+  }
   var QUOTA_PROVIDER_LABELS = {
     gemini: 'Gemini',
     claude: 'Claude',
@@ -145,6 +186,25 @@
         quotaShowPrefix: '点击恢复显示 ',
         quotaHidePrefix: '点击隐藏 ',
         quotaHiddenBadge: '已隐藏',
+        fontTitle: '全局字体',
+        fontHint: '选择后立即应用并同步 config.json（含聊天与后续终端）',
+        fontDefault: '默认（Geist）',
+        fontDefaultDesc: '恢复默认界面与聊天字体',
+        fontSourceHanSans: '思源黑体',
+        fontSourceHanSansDesc: 'Source Han Sans SC · 思源黑体',
+        fontSourceHanSerif: '思源宋体',
+        fontSourceHanSerifDesc: 'Source Han Serif SC · 思源宋体',
+        wallpaperTitle: '动态壁纸',
+        wallpaperHint: '参考 Obsidian Prism 的动态壁纸，实时同步至 config.json',
+        wallpaperActiveBadge: '当前',
+        wallpaperOff: '关闭',
+        wallpaperBlinds: '晴日百叶',
+        wallpaperCaustics: '深海微光',
+        wallpaperMica: '柔雾云母',
+        wallpaperOffDesc: '仅使用主题背景',
+        wallpaperBlindsDesc: '晴日百叶与香槟金环深度视差',
+        wallpaperCausticsDesc: '黑曜丝绸与柔焦焦散光斑',
+        wallpaperMicaDesc: '柔雾云母与折射透光镜面',
         subthemeTitle: '典藏子主题',
         subthemeScope: '替换：萌宠 · 装饰框 · 按钮 · 文字配色（继承母版布局）',
         subthemeActiveBadge: '当前',
@@ -193,6 +253,25 @@
       quotaShowPrefix: 'Click to show ',
       quotaHidePrefix: 'Click to hide ',
       quotaHiddenBadge: 'Hidden',
+      fontTitle: 'Global Font',
+      fontHint: 'Applies immediately and syncs to config.json (chat + terminal)',
+      fontDefault: 'Default (Geist)',
+      fontDefaultDesc: 'Restore default interface and chat font',
+      fontSourceHanSans: 'Source Han Sans SC',
+      fontSourceHanSansDesc: '思源黑体 · proportional sans',
+      fontSourceHanSerif: 'Source Han Serif SC',
+      fontSourceHanSerifDesc: '思源宋体 · proportional serif',
+      wallpaperTitle: 'Dynamic Wallpaper',
+      wallpaperHint: 'Live Obsidian Prism wallpapers; syncs automatically to config.json',
+      wallpaperActiveBadge: 'Active',
+      wallpaperOff: 'Off',
+      wallpaperBlinds: 'Daylight Blinds',
+      wallpaperCaustics: 'Obsidian Caustics',
+      wallpaperMica: 'Liquid Mica',
+      wallpaperOffDesc: 'Theme background only',
+      wallpaperBlindsDesc: 'Sunlit blinds with champagne-gold depth parallax',
+      wallpaperCausticsDesc: 'Obsidian silk with soft caustics',
+      wallpaperMicaDesc: 'Soft mica with refractive lenses',
       subthemeTitle: 'Flagship Sub-Themes',
       subthemeScope: 'Replaces: Mascots · Frames · Buttons · Typography (Mother layout intact)',
       subthemeActiveBadge: 'Active',
@@ -309,6 +388,22 @@
       typeof opts.onToggleAutoBridgeColdLaunch === 'function' ? opts.onToggleAutoBridgeColdLaunch : null;
     var onChangeHiddenQuotaProviders =
       typeof opts.onChangeHiddenQuotaProviders === 'function' ? opts.onChangeHiddenQuotaProviders : null;
+    var fallbackWallpaper = DEFAULT_WALLPAPER;
+    var getWallpaper =
+      typeof opts.getWallpaper === 'function'
+        ? opts.getWallpaper
+        : function () {
+            return fallbackWallpaper;
+          };
+    var onChangeWallpaper = typeof opts.onChangeWallpaper === 'function' ? opts.onChangeWallpaper : null;
+    var fallbackGlobalFont = DEFAULT_GLOBAL_FONT;
+    var getGlobalFont =
+      typeof opts.getGlobalFont === 'function'
+        ? opts.getGlobalFont
+        : function () {
+            return fallbackGlobalFont;
+          };
+    var onChangeGlobalFont = typeof opts.onChangeGlobalFont === 'function' ? opts.onChangeGlobalFont : null;
     var onStateChange = typeof opts.onStateChange === 'function' ? opts.onStateChange : null;
     var runGuardedMut =
       typeof opts.runGuardedMut === 'function'
@@ -324,6 +419,7 @@
         refreshUpdateState: function () {},
         refreshAutoBridgeState: function () {},
         refreshHiddenQuotaProviders: function () {},
+        refreshWallpaper: function () {},
         getDebugState: function () {
           return { mounted: false, cardCount: 0, activeThemeId: 'obsidian' };
         },
@@ -357,6 +453,19 @@
     var quotaTitleEl = null;
     var quotaHintEl = null;
     var quotaPillsEl = null;
+    var fontBoxEl = null;
+    var fontTitleEl = null;
+    var fontHintEl = null;
+    var fontPillsEl = null;
+    var fontClickHandler = null;
+    var fontRefsById = Object.create(null);
+    var wallpaperBoxEl = null;
+    var wallpaperTitleEl = null;
+    var wallpaperHintEl = null;
+    var wallpaperGridEl = null;
+    var wallpaperClickHandler = null;
+    var wallpaperRefsById = Object.create(null);
+    var lastWallpaperId = DEFAULT_WALLPAPER;
     var gridEl = null;
     var subthemeBoxEl = null;
     var subthemeTitleEl = null;
@@ -455,6 +564,11 @@
           quotaPillsEl.removeEventListener('click', quotaClickHandler);
         });
       }
+      if (wallpaperGridEl && wallpaperClickHandler) {
+        safe(function () {
+          wallpaperGridEl.removeEventListener('click', wallpaperClickHandler);
+        });
+      }
       if (iconBtnEl && iconBtnClickHandler) {
         safe(function () {
           iconBtnEl.removeEventListener('click', iconBtnClickHandler);
@@ -483,6 +597,7 @@
       gridClickHandler = null;
       subthemeClickHandler = null;
       quotaClickHandler = null;
+      wallpaperClickHandler = null;
       iconBtnClickHandler = null;
       updateCheckHandler = null;
       updateInstallHandler = null;
@@ -517,6 +632,17 @@
       quotaTitleEl = null;
       quotaHintEl = null;
       quotaPillsEl = null;
+      fontBoxEl = null;
+      fontTitleEl = null;
+      fontHintEl = null;
+      fontPillsEl = null;
+      fontRefsById = Object.create(null);
+      wallpaperBoxEl = null;
+      wallpaperTitleEl = null;
+      wallpaperHintEl = null;
+      wallpaperGridEl = null;
+      wallpaperRefsById = Object.create(null);
+      lastWallpaperId = DEFAULT_WALLPAPER;
       gridEl = null;
       subthemeBoxEl = null;
       subthemeTitleEl = null;
@@ -668,7 +794,7 @@
     function updateAutoBridgeInPlace(str, overrideEnabled) {
       if (!autoBridgeBtnEl) return;
       var bridgeOn =
-        overrideEnabled !== undefined ? Boolean(overrideEnabled) : safe(getAutoBridgeColdLaunch) !== false;
+        overrideEnabled !== undefined ? Boolean(overrideEnabled) : safe(getAutoBridgeColdLaunch) === true;
       var flag = bridgeOn ? '1' : '0';
       setAttrIfChanged(autoBridgeBtnEl, 'aria-checked', bridgeOn ? 'true' : 'false');
       setAttrIfChanged(autoBridgeBtnEl, 'data-active', flag);
@@ -901,6 +1027,7 @@
       setTextIfChanged(countPillEl, String(list.length) + str.countSuffix);
       updateVersionBarInPlace(zh, str);
       updateQuotaBarInPlace(zh, str);
+      updateWallpaperBarInPlace(zh, str);
       updateSubthemeBarInPlace(activeItem, activeId, activeSubId, zh, str);
       setAttrIfChanged(gridEl, 'aria-label', str.gridLabel);
       setTextIfChanged(hintEl, str.hint);
@@ -930,6 +1057,27 @@
         setTextIfChanged(ref.statusLbl, isAct ? str.activeBadge : '');
         setTextIfChanged(ref.statusCheck, isAct ? '✓' : '');
       }
+    }
+
+    function buildWallpaperCardNode(id, str) {
+      var meta = WALLPAPER_META[id] || WALLPAPER_META[DEFAULT_WALLPAPER];
+      var btn = el('button', 'orca-wp-card', null, {
+        type: 'button',
+        'data-wallpaper-id': id,
+        'data-active': '0',
+        'aria-pressed': 'false',
+      });
+      var preview = el('span', 'orca-wp-preview', null, { 'aria-hidden': 'true' });
+      preview.style.background = meta.gradient;
+      var nameEl = el('span', 'orca-wp-name', str[meta.labelKey] || id);
+      var descEl = el('span', 'orca-wp-desc', str[meta.descKey] || '');
+      var statusEl = el('span', 'orca-wp-status', str.wallpaperActiveBadge || '');
+      statusEl.hidden = true;
+      btn.appendChild(preview);
+      btn.appendChild(nameEl);
+      btn.appendChild(descEl);
+      btn.appendChild(statusEl);
+      return { btn: btn, nameEl: nameEl, descEl: descEl, statusEl: statusEl };
     }
 
     function buildQuotaPillNode(key, isHidden, str) {
@@ -1027,6 +1175,53 @@
       }
     }
 
+    function updateFontBarInPlace(zh, str, overrideId) {
+      if (!fontBoxEl || !fontPillsEl) return;
+      var id = normalizeGlobalFontChoice(overrideId !== undefined ? overrideId : safe(getGlobalFont));
+      setAttrIfChanged(fontBoxEl, 'aria-label', str.fontTitle);
+      setAttrIfChanged(fontBoxEl, 'data-global-font', id);
+      setTextIfChanged(fontTitleEl, str.fontTitle);
+      setTextIfChanged(fontHintEl, str.fontHint);
+      for (var i = 0; i < FONT_OPTIONS.length; i += 1) {
+        var opt = FONT_OPTIONS[i];
+        var ref = fontRefsById[opt.id];
+        if (!ref || !ref.btn) continue;
+        var active = id === opt.id;
+        var lbl = str[opt.labelKey] || opt.id;
+        var dsc = str[opt.descKey] || '';
+        setAttrIfChanged(ref.btn, 'data-visible', active ? '1' : '0');
+        setAttrIfChanged(ref.btn, 'aria-pressed', String(active));
+        setAttrIfChanged(ref.btn, 'title', lbl + ' · ' + dsc);
+        setTextIfChanged(ref.nameEl, lbl);
+      }
+    }
+
+    function updateWallpaperBarInPlace(zh, str, overrideId) {
+      if (!wallpaperBoxEl || !wallpaperGridEl) return;
+      var id = normalizeWallpaperChoice(overrideId !== undefined ? overrideId : safe(getWallpaper));
+      lastWallpaperId = id;
+      setAttrIfChanged(wallpaperBoxEl, 'aria-label', str.wallpaperTitle);
+      setAttrIfChanged(wallpaperBoxEl, 'data-wallpaper', id);
+      setTextIfChanged(wallpaperTitleEl, str.wallpaperTitle);
+      setTextIfChanged(wallpaperHintEl, str.wallpaperHint);
+      for (var i = 0; i < WALLPAPER_ORDER.length; i += 1) {
+        var wid = WALLPAPER_ORDER[i];
+        var ref = wallpaperRefsById[wid];
+        if (!ref || !ref.btn) continue;
+        var active = id === wid;
+        var meta = WALLPAPER_META[wid] || WALLPAPER_META[DEFAULT_WALLPAPER];
+        var lbl = str[meta.labelKey] || wid;
+        var dsc = str[meta.descKey] || '';
+        setAttrIfChanged(ref.btn, 'data-active', active ? '1' : '0');
+        setAttrIfChanged(ref.btn, 'aria-pressed', String(active));
+        setAttrIfChanged(ref.btn, 'title', lbl + ' — ' + dsc);
+        setTextIfChanged(ref.nameEl, lbl);
+        setTextIfChanged(ref.descEl, dsc);
+        setTextIfChanged(ref.statusEl, active ? str.wallpaperActiveBadge || '' : '');
+        ref.statusEl.hidden = !active;
+      }
+    }
+
     function reconcileContent(fallbackActiveId, fallbackSubId) {
       if (destroyed || !cardEl || !cardEl.isConnected || !gridEl) return;
       var info = safe(getThemeCatalog) || { activeThemeId: 'obsidian', activeSubthemeId: null, catalog: [] };
@@ -1039,6 +1234,7 @@
           : info.activeSubthemeId || (activeItem && activeItem.activeSubthemeId) || null;
       var zh = isZhLocale(doc, win, hostSectionEl);
       var str = getStrings(zh, themesDirDisplay, isWin);
+      updateFontBarInPlace(zh, str);
       var nextSig = computeCatalogSignature(list, zh);
 
       if (nextSig !== lastCatalogSig) {
@@ -1182,6 +1378,25 @@
         updateBox.appendChild(updateProgress);
         updateBox.appendChild(updateRelease);
 
+        var wallpaperBox = el('div', 'orca-st-wallpaper', null, {
+          role: 'group',
+          'aria-label': str.wallpaperTitle,
+        });
+        var wallpaperHead = el('div', 'orca-st-wallpaper-head');
+        var wallpaperTitle = el('span', 'orca-st-wallpaper-title', str.wallpaperTitle);
+        var wallpaperHint = el('span', 'orca-st-wallpaper-hint', str.wallpaperHint);
+        wallpaperHead.appendChild(wallpaperTitle);
+        wallpaperHead.appendChild(wallpaperHint);
+        var wallpaperGrid = el('div', 'orca-st-wallpaper-grid');
+        for (var wpIdx = 0; wpIdx < WALLPAPER_ORDER.length; wpIdx += 1) {
+          var wpId = WALLPAPER_ORDER[wpIdx];
+          var wpRef = buildWallpaperCardNode(wpId, str);
+          wallpaperRefsById[wpId] = wpRef;
+          wallpaperGrid.appendChild(wpRef.btn);
+        }
+        wallpaperBox.appendChild(wallpaperHead);
+        wallpaperBox.appendChild(wallpaperGrid);
+
         var quotaBox = el('div', 'orca-st-quota', null, {
           role: 'group',
           'aria-label': str.quotaTitle,
@@ -1194,6 +1409,37 @@
         var quotaPills = el('div', 'orca-st-quota-pills');
         quotaBox.appendChild(quotaHead);
         quotaBox.appendChild(quotaPills);
+
+        var fontBox = el('div', 'orca-st-quota orca-st-font', null, {
+          role: 'group',
+          'aria-label': str.fontTitle,
+        });
+        var fontHead = el('div', 'orca-st-quota-head');
+        var fontTitle = el('span', 'orca-st-quota-title', str.fontTitle);
+        var fontHint = el('span', 'orca-st-quota-hint', str.fontHint);
+        fontHead.appendChild(fontTitle);
+        fontHead.appendChild(fontHint);
+        var fontPills = el('div', 'orca-st-quota-pills', null, {
+          role: 'group',
+          'aria-label': str.fontTitle,
+        });
+        for (var fIdx = 0; fIdx < FONT_OPTIONS.length; fIdx += 1) {
+          var fOpt = FONT_OPTIONS[fIdx];
+          var fBtn = el('button', 'orca-st-quota-pill orca-st-font-pill', null, {
+            type: 'button',
+            'data-font-id': fOpt.id,
+            'data-visible': '0',
+            'aria-pressed': 'false',
+          });
+          var fDot = el('span', 'orca-st-quota-dot', null, { 'aria-hidden': 'true' });
+          var fName = el('span', 'orca-st-quota-name', str[fOpt.labelKey] || fOpt.id);
+          fBtn.appendChild(fDot);
+          fBtn.appendChild(fName);
+          fontRefsById[fOpt.id] = { btn: fBtn, nameEl: fName };
+          fontPills.appendChild(fBtn);
+        }
+        fontBox.appendChild(fontHead);
+        fontBox.appendChild(fontPills);
 
         var grid = el('div', 'orca-st-grid', null, {
           role: 'group',
@@ -1243,8 +1489,10 @@
         footer.appendChild(feedback);
 
         rootCard.appendChild(head);
+        rootCard.appendChild(wallpaperBox);
         rootCard.appendChild(updateBox);
         rootCard.appendChild(quotaBox);
+        rootCard.appendChild(fontBox);
         rootCard.appendChild(grid);
         rootCard.appendChild(subthemeBox);
         rootCard.appendChild(footer);
@@ -1311,6 +1559,32 @@
         };
         quotaPills.addEventListener('click', quotaClickHandler);
 
+        fontClickHandler = function (ev) {
+          if (destroyed) return;
+          var target = ev && ev.target;
+          var btn =
+            target && typeof target.closest === 'function'
+              ? target.closest('button.orca-st-font-pill[data-font-id]')
+              : null;
+          if (!btn || !fontPills.contains(btn)) return;
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          var fontId = normalizeGlobalFontChoice(btn.getAttribute('data-font-id'));
+          fallbackGlobalFont = fontId;
+          if (onChangeGlobalFont) {
+            safe(function () {
+              onChangeGlobalFont(fontId);
+            });
+          } else if (typeof (win && win.__orcaPrismBridge) === 'function') {
+            safe(function () {
+              win.__orcaPrismBridge(JSON.stringify({ type: 'set-global-font', globalFont: fontId }));
+            });
+          }
+          refreshGlobalFont(fontId);
+          notifyStateChange();
+        };
+        fontPills.addEventListener('click', fontClickHandler);
+
         updateCheckHandler = function (ev) {
           if (destroyed) return;
           ev.preventDefault?.();
@@ -1359,7 +1633,7 @@
           if (destroyed) return;
           ev.preventDefault?.();
           ev.stopPropagation?.();
-          var nextEnabled = !(safe(getAutoBridgeColdLaunch) !== false);
+          var nextEnabled = safe(getAutoBridgeColdLaunch) !== true;
           if (onToggleAutoBridgeColdLaunch) {
             safe(function () {
               onToggleAutoBridgeColdLaunch(nextEnabled);
@@ -1392,6 +1666,32 @@
           notifyStateChange();
         };
         grid.addEventListener('click', gridClickHandler);
+
+        wallpaperClickHandler = function (ev) {
+          if (destroyed) return;
+          var target = ev && ev.target;
+          var btn =
+            target && typeof target.closest === 'function'
+              ? target.closest('button.orca-wp-card[data-wallpaper-id]')
+              : null;
+          if (!btn || !wallpaperGrid.contains(btn)) return;
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          var next = normalizeWallpaperChoice(btn.getAttribute('data-wallpaper-id'));
+          fallbackWallpaper = next;
+          if (onChangeWallpaper) {
+            safe(function () {
+              onChangeWallpaper(next);
+            });
+          } else if (typeof win.__orcaPrismBridge === 'function') {
+            safe(function () {
+              win.__orcaPrismBridge(JSON.stringify({ type: 'set-wallpaper', wallpaper: next }));
+            });
+          }
+          refreshWallpaper(next);
+          notifyStateChange();
+        };
+        wallpaperGrid.addEventListener('click', wallpaperClickHandler);
 
         iconBtnClickHandler = function (ev) {
           if (destroyed) return;
@@ -1500,6 +1800,10 @@
         quotaTitleEl = quotaTitle;
         quotaHintEl = quotaHint;
         quotaPillsEl = quotaPills;
+        fontBoxEl = fontBox;
+        fontTitleEl = fontTitle;
+        fontHintEl = fontHint;
+        fontPillsEl = fontPills;
         gridEl = grid;
         subthemeBoxEl = subthemeBox;
         subthemeTitleEl = subthemeTitle;
@@ -1510,6 +1814,10 @@
         hintEl = hint;
         iconBtnEl = iconBtn;
         feedbackEl = feedback;
+        wallpaperBoxEl = wallpaperBox;
+        wallpaperTitleEl = wallpaperTitle;
+        wallpaperHintEl = wallpaperHint;
+        wallpaperGridEl = wallpaperGrid;
       });
 
       reconcileContent();
@@ -1572,6 +1880,24 @@
       });
     }
 
+    function refreshGlobalFont(overrideId) {
+      if (destroyed || !cardEl || !cardEl.isConnected || !fontPillsEl) return;
+      var zh = isZhLocale(doc, win, hostSectionEl);
+      var str = getStrings(zh, themesDirDisplay, isWin);
+      runGuardedMut(function () {
+        updateFontBarInPlace(zh, str, overrideId);
+      });
+    }
+
+    function refreshWallpaper(overrideId) {
+      if (destroyed || !cardEl || !cardEl.isConnected || !wallpaperGridEl) return;
+      var zh = isZhLocale(doc, win, hostSectionEl);
+      var str = getStrings(zh, themesDirDisplay, isWin);
+      runGuardedMut(function () {
+        updateWallpaperBarInPlace(zh, str, overrideId);
+      });
+    }
+
     function getDebugState() {
       var info = safe(getThemeCatalog) || { activeThemeId: lastActiveThemeId, catalog: [] };
       var mounted = Boolean(cardEl && cardEl.isConnected);
@@ -1608,6 +1934,8 @@
       refreshUpdateState: refreshUpdateState,
       refreshAutoBridgeState: refreshAutoBridgeState,
       refreshHiddenQuotaProviders: refreshHiddenQuotaProviders,
+      refreshGlobalFont: refreshGlobalFont,
+      refreshWallpaper: refreshWallpaper,
       getDebugState: getDebugState,
       getSubthemeDebugState: getSubthemeDebugState,
       dispose: dispose,

@@ -10,7 +10,9 @@ import {
   getOrcaDevToolsPortPath,
   getThemesDir,
   loadConfig,
+  normalizeGlobalFont,
   normalizeHiddenQuotaProviders,
+  normalizeWallpaper,
   redactText,
   saveConfigPatch,
 } from './config.mjs';
@@ -30,6 +32,7 @@ import {
   buildRemoveScript,
   buildStatusScript,
   buildUpdateStateScript,
+  buildWallpaperScript,
 } from './bundle-builder.mjs';
 import { createColdLaunchGuard } from './cold-launch-guard.mjs';
 import { loadThemesCatalog, SUBTHEME_ID_RE, THEME_ID_RE } from './theme-resolver.mjs';
@@ -239,9 +242,10 @@ export async function runStatusOnce(opts = {}) {
       daemonPid: daemonRunning ? daemonPid : null,
       configPath,
       appVersion,
-      autoBridgeColdLaunch: cfg.autoBridgeColdLaunch !== false,
+      autoBridgeColdLaunch: cfg.autoBridgeColdLaunch === true,
       coldLaunchWindowSeconds: cfg.coldLaunchWindowSeconds,
       hiddenQuotaProviders: cfg.hiddenQuotaProviders,
+      wallpaper: cfg.wallpaper,
       update: updateSummary,
       targets: [],
     };
@@ -260,9 +264,10 @@ export async function runStatusOnce(opts = {}) {
       daemonPid: daemonRunning ? daemonPid : null,
       configPath,
       appVersion,
-      autoBridgeColdLaunch: cfg.autoBridgeColdLaunch !== false,
+      autoBridgeColdLaunch: cfg.autoBridgeColdLaunch === true,
       coldLaunchWindowSeconds: cfg.coldLaunchWindowSeconds,
       hiddenQuotaProviders: cfg.hiddenQuotaProviders,
+      wallpaper: cfg.wallpaper,
       update: updateSummary,
       targets: [],
     };
@@ -288,9 +293,10 @@ export async function runStatusOnce(opts = {}) {
     daemonPid: daemonRunning ? daemonPid : null,
     configPath,
     appVersion,
-    autoBridgeColdLaunch: cfg.autoBridgeColdLaunch !== false,
+    autoBridgeColdLaunch: cfg.autoBridgeColdLaunch === true,
     coldLaunchWindowSeconds: cfg.coldLaunchWindowSeconds,
     hiddenQuotaProviders: cfg.hiddenQuotaProviders,
+    wallpaper: cfg.wallpaper,
     update: updateSummary,
     targets,
   };
@@ -544,6 +550,23 @@ export async function startWatchDaemon(opts = {}) {
     await Promise.all(promises);
   }
 
+  async function pushWallpaperToAttached(nextWallpaper, excludeTargetId = null) {
+    currentBundle = buildCurrentBundle();
+    const script = buildWallpaperScript(nextWallpaper);
+    const promises = [];
+    for (const [targetId, entry] of [...attached.entries()]) {
+      if (stopped || !entry || entry.session.closed || targetId === excludeTargetId) continue;
+      promises.push(
+        entry.session.evaluate(script, { timeoutMs: 2000 }).catch((err) => {
+          if (!stopped && !entry.session.closed) {
+            logger.warn(`Failed to push wallpaper to ${targetId}: ${err?.message || err}`);
+          }
+        })
+      );
+    }
+    await Promise.all(promises);
+  }
+
   let activeUpdateOp = null;
 
   async function performUpdateCheck({ trigger = 'auto' } = {}) {
@@ -650,11 +673,14 @@ export async function startWatchDaemon(opts = {}) {
           entry.buildHash = bundle.hash;
           await entry.session.evaluate(buildUpdateStateScript(currentUpdateState), { timeoutMs: 2000 }).catch(() => {});
           await entry.session
-            .evaluate(buildAutoBridgeStateScript(bundle.config?.autoBridgeColdLaunch !== false), { timeoutMs: 2000 })
+            .evaluate(buildAutoBridgeStateScript(bundle.config?.autoBridgeColdLaunch === true), { timeoutMs: 2000 })
             .catch(() => {});
           await entry.session.evaluate(buildIconStateScript(currentIconState), { timeoutMs: 2000 }).catch(() => {});
           await entry.session
             .evaluate(buildHiddenQuotaProvidersScript(bundle.config?.hiddenQuotaProviders || []), { timeoutMs: 2000 })
+            .catch(() => {});
+          await entry.session
+            .evaluate(buildWallpaperScript(bundle.config?.wallpaper || 'daylight-blinds'), { timeoutMs: 2000 })
             .catch(() => {});
           continue;
         } catch {}
@@ -972,6 +998,25 @@ export async function startWatchDaemon(opts = {}) {
         } catch (err) {
           logger.error(`Failed to persist set-hidden-quota-providers: ${err?.message || err}`);
         }
+      } else if (msg.type === 'set-wallpaper') {
+        const nextWallpaper = normalizeWallpaper(msg.wallpaper);
+        try {
+          const updatedCfg = saveConfigPatch({ wallpaper: nextWallpaper }, configPath);
+          await pushWallpaperToAttached(updatedCfg.wallpaper, pageId);
+          await syncBundleAcrossAttached(currentBundle, pageId);
+          logger.info(`Persisted wallpaper=${updatedCfg.wallpaper} from ${pageId}`);
+        } catch (err) {
+          logger.error(`Failed to persist set-wallpaper: ${err?.message || err}`);
+        }
+      } else if (msg.type === 'set-global-font') {
+        const nextFont = normalizeGlobalFont(msg.globalFont);
+        try {
+          saveConfigPatch({ globalFont: nextFont }, configPath);
+          await syncBundleAcrossAttached(currentBundle);
+          logger.info(`Persisted globalFont=${nextFont} from ${pageId}`);
+        } catch (err) {
+          logger.error(`Failed to persist set-global-font: ${err?.message || err}`);
+        }
       }
     };
     session.on('Runtime.bindingCalled', onBindingCalled);
@@ -1061,11 +1106,14 @@ export async function startWatchDaemon(opts = {}) {
         existing.buildHash = bundle.hash;
         await existing.session.evaluate(buildUpdateStateScript(currentUpdateState), { timeoutMs: 2000 }).catch(() => {});
         await existing.session
-          .evaluate(buildAutoBridgeStateScript(bundle.config?.autoBridgeColdLaunch !== false), { timeoutMs: 2000 })
+          .evaluate(buildAutoBridgeStateScript(bundle.config?.autoBridgeColdLaunch === true), { timeoutMs: 2000 })
           .catch(() => {});
         await existing.session.evaluate(buildIconStateScript(currentIconState), { timeoutMs: 2000 }).catch(() => {});
         await existing.session
           .evaluate(buildHiddenQuotaProvidersScript(bundle.config?.hiddenQuotaProviders || []), { timeoutMs: 2000 })
+          .catch(() => {});
+        await existing.session
+          .evaluate(buildWallpaperScript(bundle.config?.wallpaper || 'daylight-blinds'), { timeoutMs: 2000 })
           .catch(() => {});
         return;
       } catch {}
@@ -1279,7 +1327,7 @@ export async function startWatchDaemon(opts = {}) {
         detachAll();
       }
       await coldLaunchGuard.tick({
-        enabled: cfgNow.autoBridgeColdLaunch !== false,
+        enabled: cfgNow.autoBridgeColdLaunch === true,
         hasActiveCdp: false,
         isUpdating,
         windowSeconds: cfgNow.coldLaunchWindowSeconds,
@@ -1302,7 +1350,7 @@ export async function startWatchDaemon(opts = {}) {
         detachAll();
       }
       await coldLaunchGuard.tick({
-        enabled: cfgNow.autoBridgeColdLaunch !== false,
+        enabled: cfgNow.autoBridgeColdLaunch === true,
         hasActiveCdp: false,
         isUpdating,
         windowSeconds: cfgNow.coldLaunchWindowSeconds,
@@ -1328,7 +1376,7 @@ export async function startWatchDaemon(opts = {}) {
       coldLaunchGuard.noteBridgedSuccess();
     } else {
       await coldLaunchGuard.tick({
-        enabled: cfgNow.autoBridgeColdLaunch !== false,
+        enabled: cfgNow.autoBridgeColdLaunch === true,
         hasActiveCdp: false,
         isUpdating,
         windowSeconds: cfgNow.coldLaunchWindowSeconds,

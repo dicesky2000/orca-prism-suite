@@ -22,6 +22,7 @@ export const VENDOR_MODULES = Object.freeze([
   'vendor/obsidian-prism/vial-core.js',
   'vendor/obsidian-prism/effort-visuals.js',
   'vendor/obsidian-prism/usage-forecast.js',
+  'vendor/obsidian-prism/wallpaper/master-shaders.js',
 ]);
 
 export const RUNTIME_MODULES = Object.freeze([
@@ -37,8 +38,12 @@ export const RUNTIME_MODULES = Object.freeze([
   'src/orca-cyberpunk-click-fx.js',
   'src/orca-chaos-warp-altar.js',
   'src/orca-chaos-click-fx.js',
+  'src/orca-wallpaper.js',
   'src/orca-settings-themes.js',
   'src/orca-icon-picker.js',
+  'src/orca-message-delete.js',
+  'src/orca-font-aliases.js',
+  'src/orca-turn-notify.js',
   'src/orca-button-fx.js',
   'src/orca-prism-runtime.js',
 ]);
@@ -109,12 +114,26 @@ export function buildInjectBundle(userConfig = {}, opts = {}) {
     themeCssById[id] = buildThemeCssVars(t);
   }
 
+  const wallpaperAssets = {};
+  for (const [key, relPath, mime] of [
+    ['beauty', 'vendor/obsidian-prism/wallpaper/masters/daylight-blinds.avif', 'image/avif'],
+    ['depth', 'vendor/obsidian-prism/wallpaper/masters/daylight-blinds-depth.png', 'image/png'],
+  ]) {
+    try {
+      wallpaperAssets[key] = `data:${mime};base64,${fs.readFileSync(path.join(rootDir, relPath)).toString('base64')}`;
+    } catch {
+      wallpaperAssets[key] = '';
+    }
+  }
+
   const codeHash = crypto
     .createHash('sha256')
     .update(css)
     .update(runtimeSources.map((r) => r.code).join('\n'))
     .update(vendorSources.map((v) => v.code).join('\n'))
     .update(appVersion)
+    .update(wallpaperAssets.beauty)
+    .update(wallpaperAssets.depth)
     .digest('hex')
     .slice(0, 16);
 
@@ -155,6 +174,7 @@ export function buildInjectBundle(userConfig = {}, opts = {}) {
     `  const __ORCA_PRISM_THEMES_DIR_DISPLAY__ = ${JSON.stringify(themesDirDisplay)};`,
     `  const __ORCA_PRISM_UPDATE_STATE__ = ${JSON.stringify(initialUpdateState)};`,
     `  const __ORCA_PRISM_ICON_STATE__ = ${JSON.stringify(initialIconState)};`,
+    `  const __ORCA_PRISM_WALLPAPER_ASSETS__ = ${JSON.stringify(wallpaperAssets)};`,
     `  const __ORCA_PRISM_CONFIG__ = ${JSON.stringify(config)};`,
     `  const __ORCA_PRISM_CSS__ = ${JSON.stringify(css)};`,
     `  const __ORCA_PRISM_THEME__ = ${JSON.stringify(resolved.theme)};`,
@@ -200,6 +220,7 @@ export function buildInjectBundle(userConfig = {}, opts = {}) {
   parts.push('      themesDirDisplay: __ORCA_PRISM_THEMES_DIR_DISPLAY__,');
   parts.push('      updateState: __ORCA_PRISM_UPDATE_STATE__,');
   parts.push('      iconState: __ORCA_PRISM_ICON_STATE__,');
+  parts.push('      wallpaperAssets: __ORCA_PRISM_WALLPAPER_ASSETS__,');
   parts.push('    });');
   parts.push('    if (api) {');
   parts.push('      api.__buildHash = __ORCA_PRISM_BUILD_HASH__;');
@@ -306,6 +327,20 @@ export function buildHiddenQuotaProvidersScript(hiddenQuotaProviders) {
 })();`;
 }
 
+export function buildWallpaperScript(wallpaper) {
+  return `(function () {
+  "use strict";
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return { updated: false, reason: "no-dom" };
+  }
+  const api = window.__orcaPrism;
+  if (!api || typeof api.setWallpaper !== "function" || document.documentElement?.getAttribute("data-orca-prism") !== "on") {
+    return { updated: false, reason: "not-mounted" };
+  }
+  return api.setWallpaper(${JSON.stringify(String(wallpaper || 'daylight-blinds'))});
+})();`;
+}
+
 export function buildApplyThemeScript(payload) {
   return `(function () {
   "use strict";
@@ -339,6 +374,8 @@ export function buildRemoveScript() {
   if (themeVars) themeVars.remove();
   const backdrop = document.getElementById("orca-prism-backdrop");
   if (backdrop) backdrop.remove();
+  const wallpaper = document.getElementById("orca-prism-wallpaper");
+  if (wallpaper) wallpaper.remove();
   const clickRipples = document.getElementById("orca-prism-click-ripples");
   if (clickRipples) clickRipples.remove();
   const bloodClickCanvas = document.getElementById("orca-prism-blood-click-canvas");

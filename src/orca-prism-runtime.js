@@ -42,10 +42,12 @@
     updateFeedUrl: '',
     includePrereleases: false,
     orcaExePath: '',
-    autoBridgeColdLaunch: true,
+    autoBridgeColdLaunch: false,
     coldLaunchWindowSeconds: 15,
     autoSyncOrcaIcon: true,
     hiddenQuotaProviders: Object.freeze([]),
+    wallpaper: 'daylight-blinds',
+    globalFont: 'default',
   });
 
   const PRISM_BOX_SELECTORS = [
@@ -204,6 +206,17 @@
     return out;
   }
 
+  function normalizeWallpaper(raw) {
+    const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    const canon = s === 'obsidian-facets' ? 'obsidian-caustics' : s === 'monolith-meridian' ? 'liquid-mica' : s;
+    return ['off', 'obsidian-caustics', 'daylight-blinds', 'liquid-mica'].includes(canon) ? canon : 'daylight-blinds';
+  }
+
+  function normalizeGlobalFont(raw) {
+    const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    return ['default', 'source-han-sans', 'source-han-serif'].includes(s) ? s : 'default';
+  }
+
   function normalizeConfig(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const theme = typeof src.theme === 'string' && src.theme.trim() ? src.theme.trim() : DEFAULT_CONFIG.theme;
@@ -259,7 +272,7 @@
       updateFeedUrl: typeof src.updateFeedUrl === 'string' ? src.updateFeedUrl.trim() : '',
       includePrereleases: src.includePrereleases === true,
       orcaExePath: typeof src.orcaExePath === 'string' ? src.orcaExePath.trim() : '',
-      autoBridgeColdLaunch: src.autoBridgeColdLaunch !== false,
+      autoBridgeColdLaunch: src.autoBridgeColdLaunch === true,
       coldLaunchWindowSeconds:
         src.coldLaunchWindowSeconds !== undefined &&
         src.coldLaunchWindowSeconds !== null &&
@@ -269,6 +282,8 @@
           : DEFAULT_CONFIG.coldLaunchWindowSeconds,
       autoSyncOrcaIcon: src.autoSyncOrcaIcon !== false,
       hiddenQuotaProviders: normalizeHiddenQuotaProviders(src.hiddenQuotaProviders),
+      wallpaper: normalizeWallpaper(src.wallpaper),
+      globalFont: normalizeGlobalFont(src.globalFont),
     };
   }
 
@@ -377,6 +392,7 @@
     let themeCssById = themePayload?.themeCssById && typeof themePayload.themeCssById === 'object' ? { ...themePayload.themeCssById } : null;
     let currentCodeHash = typeof themePayload?.codeHash === 'string' ? themePayload.codeHash : null;
     let currentThemeHash = typeof themePayload?.themeHash === 'string' ? themePayload.themeHash : null;
+    let wallpaperAssets = themePayload?.wallpaperAssets && typeof themePayload.wallpaperAssets === 'object' ? themePayload.wallpaperAssets : null;
     const appVersion =
       typeof themePayload?.appVersion === 'string' && themePayload.appVersion.trim()
         ? themePayload.appVersion.trim()
@@ -462,6 +478,7 @@
     const settingsThemesApi = G.__orcaPrismSettingsThemes || null;
     const iconPickerApi = G.__orcaPrismIconPicker || null;
     const buttonFxApi = G.__orcaPrismButtonFx || null;
+    const wallpaperApi = G.__orcaPrismWallpaper || null;
 
     const setAttrIfChanged = (el, key, val) => {
       if (!el || !isFn(el.setAttribute)) return;
@@ -709,6 +726,7 @@
         setAttrIfChanged(html, 'data-ag-cs-win-blur', windowBlurred ? '1' : '0');
         setAttrIfChanged(html, 'data-ag-cs-has-crab', effMascot.mode !== 'off' ? '1' : '0');
         setAttrIfChanged(html, 'data-orca-composer-clearance', clearance.active ? 'on' : null);
+        setAttrIfChanged(html, 'data-orca-prism-wallpaper', normalizeWallpaper(config.wallpaper));
         if (html.style) {
           if (clearance.active) {
             html.style.setProperty('--orca-composer-top-clearance', `${clearance.clearancePx}px`);
@@ -798,6 +816,7 @@
       usagePanel: null,
       settingsThemes: null,
       iconPicker: null,
+      wallpaper: null,
       iconState: { ...iconSyncState },
       updateState,
     };
@@ -827,6 +846,7 @@
 
     // 3. Fullscreen WebGL2 ASCII Ripple Matrix + Horizon Aurora
     let backdropCtl = null;
+    let wallpaperCtl = null;
 
     function createBackdropController() {
       if (!rippleCore || (!config.homeRipple && !config.convAura)) return null;
@@ -2368,6 +2388,9 @@
     let usagePanelCtl = null;
     let settingsThemesCtl = null;
     let iconPickerCtl = null;
+    let messageDeleteCtl = null;
+    let fontAliasCtl = null;
+    let turnNotifyCtl = null;
     let buttonFxCtl = null;
 
     function syncPhase2State() {
@@ -2391,6 +2414,10 @@
       runtimeState.usagePanel = usagePanelCtl?.getState?.() || null;
       runtimeState.settingsThemes = settingsThemesCtl?.getDebugState?.() || null;
       runtimeState.iconPicker = iconPickerCtl?.getDebugState?.() || null;
+      runtimeState.messageDelete = messageDeleteCtl?.getDebugState?.() || null;
+      runtimeState.fontAliases = fontAliasCtl?.getDebugState?.() || null;
+      runtimeState.turnNotify = turnNotifyCtl?.getDebugState?.() || null;
+      runtimeState.wallpaper = safe(() => wallpaperCtl?.getState?.() || wallpaperCtl?.getDebugState?.()) || null;
       runtimeState.iconState = { ...iconSyncState };
       runtimeState.mascotDebug = safe(() => mascotCtl?.getDebugState?.()) || null;
       runtimeState.appVersion = appVersion;
@@ -2399,6 +2426,18 @@
 
     // Boot optical controllers
     backdropCtl = createBackdropController();
+    if (wallpaperApi && isFn(wallpaperApi.createWallpaperController)) {
+      wallpaperCtl = wallpaperApi.createWallpaperController({
+        doc,
+        win,
+        getConfig: () => config,
+        getAssets: () => wallpaperAssets,
+        getTheme: () => activeTheme,
+        isDarkTheme,
+        isMotionReduced,
+        runGuardedMut,
+      });
+    }
     rimCtl = createRimController();
     clickRippleCtl = createClickRippleController();
     syncClickEffects();
@@ -2892,6 +2931,7 @@
       syncClickEffects();
       safe(() => buttonFxCtl?.syncTheme?.(activeTheme?.buttonPalette || null));
       safe(() => backdropCtl?.refreshTheme?.(themeArg));
+      safe(() => wallpaperCtl?.refreshTheme?.());
       safe(() => rimCtl?.refreshTheme?.());
       safe(() => contextVialCtl?.refreshTheme?.(themeArg));
       safe(() => effortSliderCtl?.refreshTheme?.(themeArg));
@@ -3333,6 +3373,124 @@
       return { ok: true, dispatched: sent, hiddenQuotaProviders: nextHidden };
     }
 
+    function getWallpaper() {
+      return normalizeWallpaper(config.wallpaper);
+    }
+
+    function setWallpaper(next) {
+      if (destroyed) return { updated: false, reason: 'destroyed' };
+      const wp = normalizeWallpaper(next);
+      config = { ...config, wallpaper: wp };
+      applyRootAttributes();
+      safe(() => wallpaperCtl?.setWallpaper?.(wp));
+      safe(() => settingsThemesCtl?.refreshWallpaper?.(wp));
+      syncPhase2State();
+      return { updated: true, wallpaper: wp };
+    }
+
+    function handleUiChangeWallpaper(next) {
+      if (destroyed) return { ok: false, reason: 'destroyed' };
+      const res = setWallpaper(next);
+      const wp = res.wallpaper || 'daylight-blinds';
+      const sent = sendBridgeMessage({ type: 'set-wallpaper', wallpaper: wp });
+      return { ok: true, dispatched: sent, wallpaper: wp };
+    }
+
+    const GLOBAL_FONT_MAP = {
+      default: { app: 'Geist', chat: '', terminal: 'Cascadia Mono' },
+      'source-han-sans': { app: '思源黑体', chat: '思源黑体', terminal: '思源黑体' },
+      'source-han-serif': { app: '思源宋体', chat: '思源宋体', terminal: '思源宋体' },
+    };
+
+    function buildFontStack(family) {
+      const base = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      return family ? '"' + family + '", "Geist", ' + base : '"Geist", ' + base;
+    }
+
+    function findReactSettingsUpdater() {
+      try {
+        const sec = doc.querySelector('[data-settings-section="appearance"]') || doc.querySelector('[data-settings-section]');
+        if (!sec) return null;
+        const nodes = sec.querySelectorAll('input[role="combobox"], button[role="combobox"], input, button');
+        for (let i = 0; i < nodes.length; i++) {
+          const el = nodes[i];
+          const fk = Object.keys(el).find((k) => k.indexOf('__reactFiber$') === 0);
+          if (!fk) continue;
+          let fiber = el[fk];
+          for (let d = 0; fiber && d < 120; d++, fiber = fiber.return) {
+            const p = fiber.memoizedProps;
+            if (p && typeof p.updateSettings === 'function' && p.settings && typeof p.settings === 'object') {
+              return { updateSettings: p.updateSettings, settings: p.settings };
+            }
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function applyGlobalFontDom(fontId, persistToOrca) {
+      const id = normalizeGlobalFont(fontId);
+      const def = GLOBAL_FONT_MAP[id] || GLOBAL_FONT_MAP.default;
+      const rootStyle = doc.documentElement && doc.documentElement.style;
+      if (rootStyle) {
+        const appStack = buildFontStack(def.app === 'Geist' ? '' : def.app);
+        rootStyle.setProperty('--app-font-family', appStack);
+        rootStyle.setProperty('--font-sans', appStack);
+        const chatRoot = doc.querySelector('[data-native-chat-root]');
+        if (chatRoot && chatRoot.style) chatRoot.style.setProperty('--chat-font-family', buildFontStack(def.chat));
+      }
+      if (persistToOrca) {
+        const react = findReactSettingsUpdater();
+        if (react && react.settings) {
+          const prev = react.settings.nativeChatAppearance || {};
+          const patch = {
+            appFontFamily: def.app,
+            terminalFontFamily: def.terminal,
+            nativeChatAppearance: Object.assign({}, prev, { fontFamily: def.chat }),
+          };
+          try {
+            const ret = react.updateSettings(patch);
+            if (ret && typeof ret.catch === 'function') ret.catch(function () {});
+          } catch (e) {}
+        } else if (win.api && win.api.settings && typeof win.api.settings.set === 'function') {
+          safe(function () {
+            Promise.resolve(win.api.settings.get ? win.api.settings.get() : null)
+              .then(function (current) {
+                const prev = current && current.nativeChatAppearance ? current.nativeChatAppearance : {};
+                return win.api.settings.set({
+                  appFontFamily: def.app,
+                  terminalFontFamily: def.terminal,
+                  nativeChatAppearance: Object.assign({}, prev, { fontFamily: def.chat }),
+                });
+              })
+              .catch(function () {});
+          });
+        }
+      }
+      return id;
+    }
+
+    function getGlobalFont() {
+      return normalizeGlobalFont(config.globalFont);
+    }
+
+    function setGlobalFont(next) {
+      if (destroyed) return { updated: false, reason: 'destroyed' };
+      const id = applyGlobalFontDom(next, true);
+      config = { ...config, globalFont: id };
+      safe(() => settingsThemesCtl?.refreshGlobalFont?.(id));
+      syncPhase2State();
+      return { updated: true, globalFont: id };
+    }
+
+    function handleUiChangeGlobalFont(next) {
+      if (destroyed) return { ok: false, reason: 'destroyed' };
+      const res = setGlobalFont(next);
+      const id = res.globalFont || 'default';
+      const sent = sendBridgeMessage({ type: 'set-global-font', globalFont: id });
+      return { ok: true, dispatched: sent, globalFont: id };
+    }
+
     if (contextVialApi && config.contextVial) {
       contextVialCtl = contextVialApi.createContextVialController({
         doc,
@@ -3387,7 +3545,7 @@
         themesDirDisplay,
         getThemeCatalog: getThemesCatalogInfo,
         getUpdateState,
-        getAutoBridgeColdLaunch: () => config.autoBridgeColdLaunch !== false,
+        getAutoBridgeColdLaunch: () => config.autoBridgeColdLaunch === true,
         getHiddenQuotaProviders,
         getKnownQuotaProviders,
         onSelectTheme: handleUiSelectTheme,
@@ -3398,9 +3556,29 @@
         onToggleAutoCheckUpdates: setAutoCheckUpdates,
         onToggleAutoBridgeColdLaunch: setAutoBridgeColdLaunch,
         onChangeHiddenQuotaProviders: handleUiChangeHiddenQuotaProviders,
+        getWallpaper,
+        onChangeWallpaper: handleUiChangeWallpaper,
+        getGlobalFont,
+        onChangeGlobalFont: handleUiChangeGlobalFont,
         onStateChange: syncPhase2State,
         runGuardedMut,
       });
+    }
+
+    if (config.globalFont && config.globalFont !== 'default') {
+      safe(() => applyGlobalFontDom(config.globalFont, true));
+    }
+
+    if (G.__orcaPrismMessageDelete && isFn(G.__orcaPrismMessageDelete.createMessageDeleteController)) {
+      messageDeleteCtl = G.__orcaPrismMessageDelete.createMessageDeleteController({ doc, win });
+    }
+
+    if (G.__orcaPrismFontAliases && isFn(G.__orcaPrismFontAliases.createFontAliasController)) {
+      fontAliasCtl = G.__orcaPrismFontAliases.createFontAliasController({ win });
+    }
+
+    if (G.__orcaPrismTurnNotify && isFn(G.__orcaPrismTurnNotify.createTurnNotifyController)) {
+      turnNotifyCtl = G.__orcaPrismTurnNotify.createTurnNotifyController({ doc, win });
     }
 
     if (iconPickerApi) {
@@ -3441,11 +3619,13 @@
       windowBlurred = true;
       setAttrIfChanged(html, 'data-ag-cs-win-blur', '1');
       backdropCtl?.pause?.();
+      wallpaperCtl?.pause?.();
     };
     const onWinFocus = () => {
       windowBlurred = false;
       setAttrIfChanged(html, 'data-ag-cs-win-blur', '0');
       backdropCtl?.resume?.();
+      wallpaperCtl?.resume?.();
     };
     win.addEventListener('blur', onWinBlur);
     win.addEventListener('focus', onWinFocus);
@@ -3466,12 +3646,15 @@
         syncMascot();
         safe(() => mascotAutoYieldCtl?.sync?.(true));
         backdropCtl?.syncStatus?.();
+        wallpaperCtl?.sync?.();
         streamTelemetryCtl?.sync?.();
         contextVialCtl?.sync?.();
         effortSliderCtl?.sync?.();
         usagePanelCtl?.sync?.();
         settingsThemesCtl?.sync?.();
         iconPickerCtl?.sync?.();
+        messageDeleteCtl?.sync?.();
+        turnNotifyCtl?.sync?.();
         syncPhase2State();
       }, 65);
     };
@@ -3523,6 +3706,7 @@
             if (html.getAttribute('data-ag-cs-theme') !== nextTheme) {
               setAttrIfChanged(html, 'data-ag-cs-theme', nextTheme);
               backdropCtl?.refreshTheme?.();
+              wallpaperCtl?.refreshTheme?.();
             }
           } else {
             needsSync = true;
@@ -3594,6 +3778,15 @@
 
       safe(() => iconPickerCtl?.dispose?.());
       iconPickerCtl = null;
+
+      safe(() => messageDeleteCtl?.dispose?.());
+      messageDeleteCtl = null;
+
+      safe(() => fontAliasCtl?.dispose?.());
+      fontAliasCtl = null;
+
+      safe(() => turnNotifyCtl?.dispose?.());
+      turnNotifyCtl = null;
 
       safe(() => settingsThemesCtl?.dispose?.());
       settingsThemesCtl = null;
@@ -3714,6 +3907,9 @@
       safe(() => backdropCtl?.dispose?.());
       backdropCtl = null;
       doc.getElementById(BACKDROP_ID)?.remove();
+      safe(() => wallpaperCtl?.dispose?.());
+      wallpaperCtl = null;
+      doc.getElementById('orca-prism-wallpaper')?.remove();
 
       safe(() => domBus?.dispose?.(doc, win));
       safe(() => rmGuard?.dispose?.(doc, win));
@@ -3742,6 +3938,7 @@
           'data-orca-bb-live-chat-tentacles',
           'data-orca-prism-glass',
           'data-orca-prism-hide-video',
+          'data-orca-prism-wallpaper',
           'data-ag-cs-style',
           'data-ag-cs-palette',
           'data-ag-cs-theme',
@@ -3808,6 +4005,10 @@
       setAutoBridgeColdLaunch,
       getHiddenQuotaProviders,
       setHiddenQuotaProviders,
+      getWallpaper,
+      setWallpaper,
+      getGlobalFont,
+      setGlobalFont,
       getIconSyncState,
       setIconSyncState,
       applyOrcaIcon,
@@ -3821,12 +4022,15 @@
         syncMascot();
         safe(() => mascotAutoYieldCtl?.sync?.(true));
         backdropCtl?.refreshTheme?.();
+        wallpaperCtl?.sync?.();
         streamTelemetryCtl?.sync?.();
         contextVialCtl?.sync?.();
         effortSliderCtl?.sync?.();
         usagePanelCtl?.refresh?.();
         settingsThemesCtl?.sync?.();
         iconPickerCtl?.sync?.();
+        messageDeleteCtl?.sync?.();
+        turnNotifyCtl?.sync?.();
         caretCtl?.queue(false, true, true, false);
         syncPhase2State();
       },
@@ -3862,6 +4066,10 @@
         const patchKeys = Object.keys(patch);
         if (patchKeys.length > 0 && patchKeys.every((k) => k === 'hiddenQuotaProviders')) {
           setHiddenQuotaProviders(patch.hiddenQuotaProviders);
+          return api;
+        }
+        if (patchKeys.length > 0 && patchKeys.every((k) => k === 'wallpaper')) {
+          setWallpaper(patch.wallpaper);
           return api;
         }
         const mergedNorm = normalizeConfig({ ...config, ...patch });
